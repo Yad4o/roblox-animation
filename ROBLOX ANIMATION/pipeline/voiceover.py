@@ -26,7 +26,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 # Edge TTS cast: speaker -> (voice, rate, pitch). Overridden by format.json / shots.json "voices".
 VOICES = {
-    "narrator": ("en-US-AndrewNeural", "+10%", "+0Hz"),
+    "narrator": ("en-US-RogerNeural", "+14%", "+10Hz"),
     "Theo":     ("en-US-AndrewNeural", "+10%", "+4Hz"),
     "Max":      ("en-US-GuyNeural", "+10%", "+2Hz"),
     "Lily":     ("en-US-AnaNeural", "+6%", "+0Hz"),

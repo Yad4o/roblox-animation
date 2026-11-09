@@ -1,38 +1,38 @@
 {
- "key": "en-US-AnaNeural|+6%|+0Hz|Max! Stop flying and come home!",
- "voice": "en-US-AnaNeural",
+ "key": "eleven|eleven_multilingual_v2|Jessica|{\"similarity_boost\": 0.8, \"speed\": 1.05, \"stability\": 0.3, \"style\": 0.55}|Max! Stop flying and come home!",
+ "engine": "elevenlabs",
  "speaker": "Lily",
- "audio_len": 4.128,
+ "audio_len": 1.883,
  "words": [
   [
-   "Max",
-   0.097,
-   0.699
+   "Max!",
+   0.0,
+   0.36
   ],
   [
    "Stop",
-   1.498,
-   1.922
+   0.441,
+   0.65
   ],
   [
    "flying",
-   1.934,
-   2.465
+   0.697,
+   0.952
   ],
   [
    "and",
-   2.476,
-   2.618
+   0.975,
+   1.045
   ],
   [
    "come",
-   2.63,
-   2.877
+   1.08,
+   1.219
   ],
   [
-   "home",
-   2.889,
-   3.314
+   "home!",
+   1.254,
+   1.811
   ]
  ]
 }

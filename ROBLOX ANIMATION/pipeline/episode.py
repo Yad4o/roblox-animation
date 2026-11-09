@@ -19,7 +19,7 @@ import bpy, json, math, os, random, sys
 from pathlib import Path
 from mathutils import Vector
 
-ROOT = Path(r"C:\Users\User\Desktop\blender roblox tiktoks")
+ROOT = Path(__file__).resolve().parent.parent
 PIPE = ROOT / "pipeline"
 RBX = ROOT / "public" / "roblox"
 for _f in ("roblox_rig.py", "roblox_motions.py", "roblox_sets.py", "props.py"):

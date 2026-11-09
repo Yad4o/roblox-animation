@@ -1,48 +1,48 @@
 {
- "key": "en-US-AndrewNeural|+8%|+0Hz|The king would finally feel like a giant.",
- "voice": "en-US-AndrewNeural",
+ "key": "eleven|eleven_multilingual_v2|Liam|{\"similarity_boost\": 0.8, \"speed\": 1.08, \"stability\": 0.4, \"style\": 0.35}|The king would finally feel like a giant.",
+ "engine": "elevenlabs",
  "speaker": "narrator",
- "audio_len": 2.184,
+ "audio_len": 2.38,
  "words": [
   [
    "The",
-   0.104,
-   0.15
+   0.0,
+   0.151
   ],
   [
    "king",
-   0.162,
-   0.359
+   0.197,
+   0.348
   ],
   [
    "would",
-   0.37,
-   0.498
+   0.383,
+   0.522
   ],
   [
    "finally",
-   0.509,
-   0.926
+   0.557,
+   0.906
   ],
   [
    "feel",
-   0.938,
-   1.204
+   0.975,
+   1.173
   ],
   [
    "like",
-   1.215,
-   1.343
+   1.207,
+   1.347
   ],
   [
    "a",
-   1.354,
-   1.389
+   1.37,
+   1.393
   ],
   [
-   "giant",
-   1.4,
-   1.84
+   "giant.",
+   1.463,
+   2.322
   ]
  ]
 }

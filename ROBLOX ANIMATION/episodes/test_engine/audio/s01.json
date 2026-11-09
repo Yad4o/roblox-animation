@@ -1,48 +1,48 @@
 {
- "key": "en-US-AndrewNeural|+8%|+0Hz|What if gravity turned off for ten seconds?",
- "voice": "en-US-AndrewNeural",
+ "key": "eleven|eleven_multilingual_v2|Liam|{\"similarity_boost\": 0.8, \"speed\": 1.08, \"stability\": 0.4, \"style\": 0.35}|What if gravity turned off for ten seconds?",
+ "engine": "elevenlabs",
  "speaker": "narrator",
- "audio_len": 2.616,
+ "audio_len": 2.484,
  "words": [
   [
    "What",
-   0.093,
-   0.185
+   0.0,
+   0.197
   ],
   [
    "if",
-   0.197,
-   0.289
+   0.232,
+   0.29
   ],
   [
    "gravity",
-   0.301,
-   0.741
+   0.348,
+   0.708
   ],
   [
    "turned",
-   0.752,
-   1.007
+   0.766,
+   1.033
   ],
   [
    "off",
-   1.018,
-   1.296
+   1.08,
+   1.196
   ],
   [
    "for",
-   1.4,
-   1.528
+   1.231,
+   1.324
   ],
   [
    "ten",
-   1.539,
-   1.748
+   1.37,
+   1.533
   ],
   [
-   "seconds",
-   1.759,
-   2.268
+   "seconds?",
+   1.614,
+   2.415
   ]
  ]
 }
