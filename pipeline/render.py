@@ -140,7 +140,7 @@ if mode == "raw":
         r.use_file_extension = True
         r.use_overwrite = False            # resume: frames that already exist are skipped
         r.use_placeholder = False
-        r.frame_step = step
+        sc.frame_step = step               # frame_step lives on the scene, not on render settings
         r.filepath = os.path.join(frames_dir, "f_")
         todo = [f for f in range(sc.frame_start, sc.frame_end + 1, step)
                 if not os.path.exists(os.path.join(frames_dir, f"f_{f:04d}.jpg"))]
