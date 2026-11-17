@@ -75,7 +75,7 @@ def main(ep_dir, quality="preview", no_music=False):
     sc.sequencer_colorspace_settings.name = "sRGB"
     sc.render.fps = fps
     sc.render.resolution_x, sc.render.resolution_y = data.get("resolution", [1080, 1920])
-    sc.render.resolution_percentage = {"draft": 33, "preview": 45}.get(quality, 100)   # same size as render.py's raw
+    sc.render.resolution_percentage = {"draft": 30, "preview": 45}.get(quality, 100)   # same size as render.py's raw
     sc.frame_start, sc.frame_end = 1, timing["total_frames"]
     se = sc.sequence_editor_create()
     S = se.strips

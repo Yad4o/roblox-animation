@@ -6,7 +6,7 @@ Render helper, run on a built episode file:
     blender -b <ep>/<ep>.blend --python pipeline/render.py -- thumb  <frame>   # full-res still -> render/thumb.png
 
 Speed (low-end laptops):
-  draft    360x640-ish, 3 samples, no shadows, no depth of field, every 3rd frame   (~10x faster than the old preview)
+  draft    324x576, 3 samples, no shadows, no depth of field, every 3rd frame   (~10x faster than the old preview)
   preview  45% size, 6 samples, cheap shadows, no depth of field, every 2nd frame    (~4-6x faster than the old preview)
   final    1080x1920, 48 samples, raytraced reflections, every frame (one mp4, as before)
 draft / preview write numbered JPEG frames into render/raw_<q>/ and can be RESUMED: run the same
@@ -26,7 +26,7 @@ os.makedirs(out_dir, exist_ok=True)
 
 # pct = resolution %, samples = EEVEE AA samples, rt = raytracing, shadows, dof, step = render every Nth frame
 QUALITY = {
-    "draft":   dict(pct=33, samples=3,  rt=False, shadows=False, dof=False, step=3, shadow_steps=1),
+    "draft":   dict(pct=30, samples=3,  rt=False, shadows=False, dof=False, step=3, shadow_steps=1),
     "preview": dict(pct=45, samples=6,  rt=False, shadows=True,  dof=False, step=2, shadow_steps=2),
     "final":   dict(pct=100, samples=48, rt=True,  shadows=True,  dof=True,  step=1, shadow_steps=6),
     "sheet":   dict(pct=25, samples=4,  rt=False, shadows=True,  dof=False, step=1, shadow_steps=1),
