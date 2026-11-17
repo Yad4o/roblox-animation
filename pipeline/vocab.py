@@ -117,6 +117,22 @@ CAST_NOTES = {
 }
 
 
+# ---- voice emotion: shot field "emotion" nudges the ElevenLabs settings for that line only
+# (deltas on top of the speaker's settings in public/audio/eleven_voices.json; stability lower = more expressive)
+VOICE_EMOTIONS = {
+    "excited":   {"stability": -0.12, "style": 0.20, "speed": 0.05,  "note": "hype, fast, big energy"},
+    "shocked":   {"stability": -0.15, "style": 0.25, "speed": 0.03,  "note": "gasp, disbelief"},
+    "scared":    {"stability": -0.10, "style": 0.20, "speed": -0.02, "note": "shaky, tense"},
+    "angry":     {"stability": -0.12, "style": 0.25, "speed": 0.03,  "note": "fired up"},
+    "sad":       {"stability": 0.05,  "style": 0.10, "speed": -0.10, "note": "slow, heavy"},
+    "whisper":   {"stability": 0.10,  "style": -0.15, "speed": -0.08, "note": "secret, quiet-feeling"},
+    "deadpan":   {"stability": 0.30,  "style": -0.25, "speed": -0.04, "note": "flat, dry joke delivery"},
+    "sarcastic": {"stability": 0.05,  "style": 0.20, "speed": -0.03, "note": "eye-roll"},
+    "calm":      {"stability": 0.20,  "style": -0.10, "speed": -0.03, "note": "steady, reassuring"},
+    "dramatic":  {"stability": -0.05, "style": 0.30, "speed": -0.08, "note": "trailer-voice build, slower"},
+}
+
+
 def catalog():
     return json.loads(CATALOG.read_text(encoding="utf-8"))
 
@@ -176,6 +192,9 @@ def cheat_sheet():
     L.append("\n## World props (shot 'place': [{...}])")
     for k, v in PLACE_KEYS.items():
         L.append(f"- `{k}`: {v}")
+    L.append("\n## Voice emotion (optional shot field `emotion`, changes only that line's delivery)")
+    for k, v in VOICE_EMOTIONS.items():
+        L.append(f"- `{k}`: {v['note']}")
     L.append(f"\n## SFX\n{', '.join(sfx_names()) or '(none yet: run pipeline/make_audio_assets.py)'}")
     L.append(f"\n## Music moods\n{', '.join(music_moods()) or '(none)'}")
     L.append(f"\n## Formats\n{', '.join(formats()) or '(none)'}")

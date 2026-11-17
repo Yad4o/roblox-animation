@@ -19,6 +19,9 @@ One command: `python pipeline/make.py episodes/<ep>` (preview) / `--final` / `--
 | File | Runs in | Job |
 |---|---|---|
 | `pipeline/make.py` | Python | orchestrates every stage, contact sheet, thumbnail, publish package |
+| `pipeline/story.py` | Python | ONE FILE IN: tolerant loader of a story .json (ChatGPT output) -> `episodes/<ep>/shots.json` + validation feedback |
+| `pipeline/chatgpt_prompt.py` | Python | regenerates `CHATGPT_PROMPT.md` (paste into ChatGPT so it writes story files) from vocab + format guides |
+| `pipeline/stage_logic.py` | Python | pure-python camera-follow paths + prop nudging (tests: `python pipeline/test_stage_logic.py`) |
 | `pipeline/vocab.py` | Python | the engine vocabulary (print it before writing a script) |
 | `pipeline/validate.py` | Python | checks shots.json against the vocabulary |
 | `pipeline/voiceover.py` | Python | ElevenLabs (or Edge TTS) per shot + word timings -> `timing.json` |
@@ -54,7 +57,7 @@ helper in episode.py); look shader nodes up by type, not name.
   and `validate.py` if needed, re-run `catalog.py` for new sets/characters, and test with `episodes/test_engine`
   (`python pipeline/make.py episodes/test_engine --only build,sheet`, then look at the contact sheet).
 - Never fix a single episode by hacking engine code; the engine must stay general.
-- Render jobs are slow (preview ≈0.3 s/frame, final several times that): run them in the background.
+- Render jobs are slow: `make.py --draft` / default preview render every 3rd / 2nd frame as resumable JPEGs (re-run the same command to resume); run them in the background. See HOW_TO_USE.md.
 - Legacy, do not use: `pipeline/legacy/` (old blocky engine), `public/characters/`, `public/sets/`,
   `episodes/_legacy/`.
 - Nothing gets uploaded or posted automatically; the user uploads from `publish/`.

@@ -121,6 +121,8 @@ def validate(ep_dir):
             E(f"{P} camera.target {tgt!r} is neither a cast member, a mark of {st}, nor a placed prop id")
         if cam.get("shot") in ("two_shot", "over_shoulder") and len(names) < 2:
             W(f"{P} {cam.get('shot')} with fewer than 2 characters")
+        if s.get("emotion") not in (None, "none") and s["emotion"] not in V.VOICE_EMOTIONS:
+            E(f"{P} emotion {s['emotion']!r} not in {sorted(V.VOICE_EMOTIONS)}")
         if s.get("transition", "cut") not in V.TRANSITIONS:
             E(f"{P} transition {s.get('transition')!r} not in {V.TRANSITIONS}")
         for fx in s.get("fx", []):

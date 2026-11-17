@@ -252,17 +252,25 @@ def run(rig, start, frames, speed=14.0, heading=0.0, period=12, fps=30):
     return _move(rig, start, frames, speed * frames / fps, heading, period, 60, 52, 12, 0.15)
 
 
-def walk_to(rig, start, x, y, speed=6.0, fps=30, running=False):
+try:                                  # one source of truth shared with stage_logic (camera follow)
+    import stage_logic as _SL
+    WALK_SPEED, RUN_SPEED = _SL.WALK_SPEED, _SL.RUN_SPEED
+except Exception:
+    WALK_SPEED, RUN_SPEED = 6.0, 11.0
+
+
+def walk_to(rig, start, x, y, speed=None, fps=30, running=False):
     """Walk from where the root is now to (x, y). Turns to face the target first."""
     root = rig.pose.bones["root"]
     d = Vector((x, y, 0)) - Vector((root.location.x, root.location.y, 0))
     if d.length < 1e-3:
         return start
     heading = math.degrees(math.atan2(d.x, -d.y))
-    frames = max(4, round(d.length / (14.0 if running else speed) * fps))
+    speed = speed or (RUN_SPEED if running else WALK_SPEED)
+    frames = max(4, round(d.length / speed * fps))
     turn(rig, start, heading, 4)
     fn = run if running else walk
-    return fn(rig, start + 4, frames, (14.0 if running else speed), heading, fps=fps)
+    return fn(rig, start + 4, frames, speed, heading, fps=fps)
 
 
 def turn(rig, frame, heading, dur=6):

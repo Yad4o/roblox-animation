@@ -1,15 +1,78 @@
 {
-  "_help": "ElevenLabs cast. voice = a voice name on your account or a voice id (python pipeline/eleven.py voices). stability lower = more expressive; style 0-1 = exaggeration; speed 0.7-1.2. Per-episode overrides: shots.json \"eleven_voices\" {Name: {...}}, custom characters: \"eleven_voice\" inside the character.",
+  "_help": "ElevenLabs cast. voice = a voice name on your account or a voice id (python pipeline/eleven.py voices). stability lower = more expressive; style 0-1 = exaggeration; speed 0.7-1.2. Per-episode overrides: shots.json \"eleven_voices\" {Name: {...}}, custom characters: \"eleven_voice\" inside the character. Per-line delivery: shot field \"emotion\" (excited, shocked, scared, angry, sad, whisper, deadpan, sarcastic, calm, dramatic) nudges these numbers for that line only.",
   "model": "eleven_multilingual_v2",
   "voices": {
-    "narrator": {"voice": "Liam",    "stability": 0.40, "similarity_boost": 0.80, "style": 0.35, "speed": 1.08},
-    "Theo":     {"voice": "Liam",    "stability": 0.35, "similarity_boost": 0.80, "style": 0.45, "speed": 1.08},
-    "Max":      {"voice": "Will",    "stability": 0.35, "similarity_boost": 0.80, "style": 0.45, "speed": 1.08},
-    "Lily":     {"voice": "Jessica", "stability": 0.30, "similarity_boost": 0.80, "style": 0.55, "speed": 1.05},
-    "Mom":      {"voice": "Sarah",   "stability": 0.45, "similarity_boost": 0.80, "style": 0.35, "speed": 1.02},
-    "Dad":      {"voice": "Chris",   "stability": 0.45, "similarity_boost": 0.80, "style": 0.30, "speed": 1.00},
-    "King":     {"voice": "Daniel",  "stability": 0.50, "similarity_boost": 0.80, "style": 0.50, "speed": 0.95},
-    "Officer":  {"voice": "Bill",    "stability": 0.50, "similarity_boost": 0.80, "style": 0.30, "speed": 0.95},
-    "Noob":     {"voice": "Callum",  "stability": 0.30, "similarity_boost": 0.75, "style": 0.60, "speed": 1.10}
+    "narrator": {
+      "voice": "Liam",
+      "stability": 0.32,
+      "similarity_boost": 0.78,
+      "style": 0.55,
+      "speed": 1.07,
+      "use_speaker_boost": true
+    },
+    "Theo": {
+      "voice": "Liam",
+      "stability": 0.3,
+      "similarity_boost": 0.78,
+      "style": 0.55,
+      "speed": 1.07,
+      "use_speaker_boost": true
+    },
+    "Max": {
+      "voice": "Will",
+      "stability": 0.3,
+      "similarity_boost": 0.8,
+      "style": 0.55,
+      "speed": 1.08,
+      "use_speaker_boost": true
+    },
+    "Lily": {
+      "voice": "Jessica",
+      "stability": 0.28,
+      "similarity_boost": 0.8,
+      "style": 0.62,
+      "speed": 1.05,
+      "use_speaker_boost": true
+    },
+    "Mom": {
+      "voice": "Sarah",
+      "stability": 0.37,
+      "similarity_boost": 0.8,
+      "style": 0.44999999999999996,
+      "speed": 1.02,
+      "use_speaker_boost": true
+    },
+    "Dad": {
+      "voice": "Chris",
+      "stability": 0.37,
+      "similarity_boost": 0.8,
+      "style": 0.4,
+      "speed": 1.0,
+      "use_speaker_boost": true
+    },
+    "King": {
+      "voice": "Daniel",
+      "stability": 0.42,
+      "similarity_boost": 0.8,
+      "style": 0.6,
+      "speed": 0.95,
+      "use_speaker_boost": true
+    },
+    "Officer": {
+      "voice": "Bill",
+      "stability": 0.42,
+      "similarity_boost": 0.8,
+      "style": 0.4,
+      "speed": 0.95,
+      "use_speaker_boost": true
+    },
+    "Noob": {
+      "voice": "Callum",
+      "stability": 0.28,
+      "similarity_boost": 0.75,
+      "style": 0.68,
+      "speed": 1.1,
+      "use_speaker_boost": true
+    }
   }
 }
