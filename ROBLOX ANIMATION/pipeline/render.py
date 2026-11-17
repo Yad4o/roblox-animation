@@ -17,6 +17,7 @@ out_dir = os.path.join(ep, "render")
 os.makedirs(out_dir, exist_ok=True)
 
 QUALITY = {
+    "draft":   dict(pct=35, samples=4,  rt=False),   # fastest sanity check of timing/camera
     "preview": dict(pct=50, samples=12, rt=False),
     "final":   dict(pct=100, samples=48, rt=True),
     "sheet":   dict(pct=25, samples=8, rt=False),
