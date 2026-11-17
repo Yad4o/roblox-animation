@@ -1,17 +1,24 @@
 """
-One command from shots.json to a finished, upload-ready video.
+One command from ONE story file (or an episode folder) to a finished, upload-ready video.
 
-    python pipeline/make.py episodes/<ep>                 # preview: validate, voice, build, sheet, raw, edit
-    python pipeline/make.py episodes/<ep> --final         # 1080x1920 + no-music copy + thumbnail + publish/
+    python pipeline/make.py my_story.json                 # ONE FILE IN: preview = validate, voice, build, raw, edit
+    python pipeline/make.py my_story.json --draft         # fastest look at the story (about 10x faster than the old preview)
+    python pipeline/make.py my_story.json --final         # 1080x1920 + no-music copy + thumbnail + publish/
+    python pipeline/make.py episodes/<ep>                 # same, from an existing episode folder
     python pipeline/make.py episodes/<ep> --only sheet    # run single stages (comma list)
     python pipeline/make.py episodes/<ep> --from build    # resume from a stage
+    python pipeline/make.py episodes/<ep> --sheet         # also make the contact sheet (one still per shot)
+    python pipeline/make.py episodes/<ep> --smooth        # preview at the full 30 fps (slower)
+
+Re-run the SAME command after a crash / sleep: voice lines are cached and raw frames already rendered are
+skipped, so a long render picks up where it stopped.
 
 Stages: validate, voice, build, sheet, raw, edit, thumb, publish
   sheet   -> render/contact_sheet.png  (one labelled still per shot: the quick visual check)
-  raw     -> render/raw_<q>.mp4        (3D only, no sound)
+  raw     -> render/raw_<q>/ (draft, preview: numbered frames) or render/raw_final.mp4 (3D only, no sound)
   edit    -> out/<ep>_<q>.mp4          (voice + music + sfx + captions + transitions)
   publish -> publish/<ep>/             (final mp4s, thumbnail, tiktok.txt, youtube.txt)
-Blender logs go to render/logs/<stage>.log.
+Blender logs go to render/logs/<stage>.log; the raw render prints its progress and ETA live.
 """
 import argparse, glob, json, os, shutil, subprocess, sys, time
 from pathlib import Path
@@ -27,6 +34,8 @@ def blender_exe():
     found = sorted(glob.glob(r"C:\Program Files\Blender Foundation\Blender *\blender.exe"),
                    key=lambda p: [int(x) if x.isdigit() else x for x in Path(p).parent.name.split()[-1].split(".")])
     if not found:
+        found = [shutil.which("blender")] if shutil.which("blender") else []
+    if not found:
         sys.exit("Blender not found: set the BLENDER environment variable to blender.exe")
     return found[-1]
 
@@ -36,8 +45,20 @@ def run(cmd, log=None, label=""):
     print(f"[{label}] ...", flush=True)
     if log:
         log.parent.mkdir(parents=True, exist_ok=True)
+        live = False
         with open(log, "w", encoding="utf-8", errors="replace") as fh:
-            p = subprocess.run(cmd, stdout=fh, stderr=subprocess.STDOUT, cwd=ROOT)
+            proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, cwd=ROOT, text=True,
+                                    encoding="utf-8", errors="replace", bufsize=1)
+            for line in proc.stdout:                       # tee: full log on disk, progress on screen
+                fh.write(line); fh.flush()
+                if line.startswith("PROGRESS"):
+                    print("\r   " + line.strip() + "      ", end="", flush=True); live = True
+                elif line.startswith(("RENDER", "filled")) or " hid " in line or " slid " in line or "  !" in line:
+                    print(("\n" if live else "") + "   " + line.strip(), flush=True); live = False
+            proc.wait()
+        if live:
+            print(flush=True)
+        p = proc
         text = log.read_text(encoding="utf-8", errors="replace")
         failed = p.returncode != 0 or "Traceback" in text or "DONE" not in text and "BUILT" not in text
         if failed:
@@ -141,18 +162,33 @@ def publish(ep, data, fmt):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("episode_dir")
-    ap.add_argument("--final", action="store_true")
+    ap.add_argument("episode_dir", help="a story .json file (one file in) or an episodes/<ep> folder")
+    ap.add_argument("--final", action="store_true", help="1080x1920 + no-music copy + thumbnail + publish package")
+    ap.add_argument("--draft", action="store_true", help="fastest look at the story (small, 10 fps frames, no shadows)")
+    ap.add_argument("--smooth", action="store_true", help="preview / draft at the full 30 fps (slower)")
+    ap.add_argument("--sheet", action="store_true", help="also render the contact sheet (one still per shot)")
     ap.add_argument("--only", default="")
     ap.add_argument("--from", dest="start", default="")
     a = ap.parse_args()
-    ep = Path(a.episode_dir).resolve()
-    q = "final" if a.final else "preview"
+    src = Path(a.episode_dir)
+    if src.is_file() and src.suffix.lower() == ".json" and src.name != "shots.json":
+        import story
+        try:
+            ep, _ = story.ingest(src)
+        except ValueError as e:
+            sys.exit(f"story file unreadable: {e}")
+        print(f"story file {src.name} -> {ep}", flush=True)
+    else:
+        ep = (src.parent if src.name == "shots.json" else src).resolve()
+    q = "final" if a.final else "draft" if a.draft else "preview"
     if a.only:
         stages = [s for s in a.only.split(",") if s]
     else:
-        stages = ["validate", "voice", "build", "sheet", "raw", "edit"] + (["thumb", "publish"] if a.final else [])
+        stages = ["validate", "voice", "build"] + (["sheet"] if a.sheet else []) + ["raw", "edit"] \
+            + (["thumb", "publish"] if a.final else [])
         if a.start:
+            if a.start not in stages:
+                sys.exit(f"--from {a.start!r}: not one of the stages that will run {stages}")
             stages = stages[stages.index(a.start):]
     bad = [s for s in stages if s not in STAGES]
     if bad:
@@ -161,7 +197,7 @@ def main():
     data = json.loads((ep / "shots.json").read_text(encoding="utf-8"))
     fp = ROOT / "formats" / data.get("format", "_") / "format.json"
     fmt = json.loads(fp.read_text(encoding="utf-8")) if fp.exists() else {}
-    B = blender_exe()
+    B = blender_exe() if set(stages) & {"build", "sheet", "raw", "edit", "thumb"} else None
     blend = ep / f"{data['episode']}.blend"
     logs = ep / "render" / "logs"
     py = sys.executable
@@ -178,7 +214,8 @@ def main():
             run([B, "-b", str(blend), "--python", str(PIPE / "render.py"), "--", "sheet"], logs / "sheet.log", "sheet")
             contact_sheet(ep, data)
         elif st == "raw":
-            run([B, "-b", str(blend), "--python", str(PIPE / "render.py"), "--", "raw", q], logs / f"raw_{q}.log", f"raw {q}")
+            run([B, "-b", str(blend), "--python", str(PIPE / "render.py"), "--", "raw", q] + (["smooth"] if a.smooth else []),
+                logs / f"raw_{q}.log", f"raw {q}")
         elif st == "edit":
             run([B, "-b", "--factory-startup", "--python", str(PIPE / "edit.py"), "--", str(ep), q], logs / f"edit_{q}.log", f"edit {q}")
             if q == "final":

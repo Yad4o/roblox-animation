@@ -22,6 +22,8 @@ from mathutils import Vector
 ROOT = Path(__file__).resolve().parent.parent
 PIPE = ROOT / "pipeline"
 RBX = ROOT / "public" / "roblox"
+sys.path.insert(0, str(PIPE))
+import stage_logic as SL  # noqa: E402  (pure-python: camera follow paths, prop nudging)
 for _f in ("roblox_rig.py", "roblox_motions.py", "roblox_sets.py", "props.py"):
     exec(open(PIPE / _f, encoding="utf-8").read(), globals())
 
@@ -706,7 +708,34 @@ def shot_camera(shot, f0, frames, fps, idx, pos, yaw, order, dests, bodies=None,
             return L0 + (p0 - L0) * dist_mul, L0
 
     roll = math.radians(10) if ang == "dutch" else 0.0
-    if move == "push_in":
+
+    # A character that walks / runs inside the shot is followed by the camera along its REAL path
+    # (same speeds as the animation), so it never outruns the frame.
+    follow = None
+    if (target in pos and typ not in ("two_shot", "group", "over_shoulder")
+            and move not in ("crash_zoom", "whip_in")
+            and not (isinstance(target, str) and target.startswith("cam_"))):
+        c_t = next((x for x in shot["cast"] if x["name"] == target), None)
+        if c_t is not None:
+            wps = SL.motion_waypoints(c_t, (pos[target].x, pos[target].y),
+                                      lambda m: tuple(mark_world(set_name, m, order)[0])[:2], fps)
+            length = SL.path_length(wps)
+            if length >= 2.5 and (typ != "extreme_wide" or length > 10.0):
+                follow = (wps, pos[target].copy())
+
+    def follow_mul(t):
+        u = min(1.0, t / dur) if dur > 0 else 1.0
+        if move == "push_in":
+            return 1.25 + (0.97 - 1.25) * u
+        if move == "pull_out":
+            return 0.92 + (1.3 - 0.92) * u
+        return 1.0
+
+    if follow:
+        wps, p0 = follow
+        keys = [(t, *place_cam(follow_mul(t), look_override=look + Vector((x - p0.x, y - p0.y, 0))))
+                for t, (x, y) in SL.follow_samples(wps, dur)]
+    elif move == "push_in":
         keys = [(0, *place_cam(1.25)), (dur, *place_cam(0.97))]
     elif move == "pull_out":
         keys = [(0, *place_cam(0.92)), (dur, *place_cam(1.3))]
@@ -750,7 +779,7 @@ def shot_camera(shot, f0, frames, fps, idx, pos, yaw, order, dests, bodies=None,
             keys.insert(i, (1.0, pa.lerp(pb, u), La.lerp(Lb, u)))
         keys = [(t, p + Vector((0, 0, FLOAT_H * 0.75 * min(1.0, t))), L + Vector((0, 0, FLOAT_H * 0.75 * min(1.0, t))))
                 for t, p, L in keys]
-    if not (isinstance(target, str) and target.startswith("cam_")):
+    if not (isinstance(target, str) and target.startswith("cam_")) and not follow:
         bpy.context.view_layer.update()
         keys = [(t, unblock(p, L), L) for t, p, L in keys]
     for t, p, L in keys:
@@ -766,6 +795,10 @@ def shot_camera(shot, f0, frames, fps, idx, pos, yaw, order, dests, bodies=None,
         if cd.dof.use_dof:
             cd.dof.focus_distance = (L - p).length
             cd.dof.keyframe_insert("focus_distance", frame=fr)
+    if follow:                                      # constant camera speed = constant runner speed
+        for fc in fcurves_of(cam):
+            for kp in fc.keyframe_points:
+                kp.interpolation = 'LINEAR'
     # camera shake: whole shot (move=shake) or fx windows
     shakes = []
     if move == "shake":
@@ -787,6 +820,155 @@ def shot_camera(shot, f0, frames, fps, idx, pos, yaw, order, dests, bodies=None,
     m = bpy.context.scene.timeline_markers.new(shot["id"], frame=f0)
     m.camera = cam
     return cam
+
+
+# ------------------------------------------------------------------ sight lines (nothing in front of the cast)
+PLACED_INFO = []       # per shot: {"id", "root", "c": [x, y], "r", "z0", "z1"} of every placed prop
+SET_BOUNDS = {}        # set name -> [(object, lo, hi, protected)]
+KEEP_NAMES = ("floor", "ground", "road", "grass", "sidewalk", "lawn", "street")   # never hidden
+BIG = 12.0             # a set object this large (walls, ceiling) is hidden alone, never with its neighbours
+
+
+def _bounds_of(ob):
+    pts = [ob.matrix_world @ Vector(c) for c in ob.bound_box]
+    return (Vector((min(p.x for p in pts), min(p.y for p in pts), min(p.z for p in pts))),
+            Vector((max(p.x for p in pts), max(p.y for p in pts), max(p.z for p in pts))))
+
+
+def set_bounds(st):
+    if st not in SET_BOUNDS:
+        out, coll = [], bpy.data.collections.get(f"Set_{st}")
+        for o in (coll.all_objects if coll else []):
+            if o.type not in ('MESH', 'CURVE', 'SURFACE', 'FONT') or _is_actor(o) or o.get("only_dressing") is not None:
+                continue
+            lo, hi = _bounds_of(o)
+            out.append((o, lo, hi, any(k in o.name.lower() for k in KEEP_NAMES)))
+        SET_BOUNDS[st] = out
+    return SET_BOUNDS[st]
+
+
+def first_blocker_obj(a, b):
+    """First set object between a and b (characters / props are looked through), or None."""
+    dg = bpy.context.evaluated_depsgraph_get()
+    d = b - a
+    L = d.length
+    if L < 1e-4:
+        return None
+    d.normalize()
+    o, travelled = a.copy(), 0.0
+    for _ in range(8):
+        hit, loc, _n, _i, ob, _m = bpy.context.scene.ray_cast(dg, o, d, distance=L - travelled)
+        if not hit:
+            return None
+        if (b - loc).length < 0.35:                 # touching the target itself (seat, bed ...)
+            return None
+        travelled += (loc - o).length
+        if not _is_actor(ob):
+            return ob
+        o = loc + d * 0.05
+        travelled += 0.05
+    return None
+
+
+def body_samples(rig, dg):
+    """World points of a character's head, chest and root at the current frame."""
+    ev = rig.evaluated_get(dg)
+    mw, pb, out = ev.matrix_world, ev.pose.bones, {}
+    for key, names in (("head", ("head",)), ("chest", ("spine", "torso", "chest")), ("root", ("root",))):
+        for nm in names:
+            b = pb.get(nm)
+            if b is not None:
+                out[key] = mw @ ((b.head + b.tail) * 0.5 if key != "root" else b.head)
+                break
+    return out
+
+
+def clear_sightlines(shot, f0, f1, cam, rigs, st, placed, target_id):
+    """
+    Sample the shot; whatever stands between the camera and a character's head / chest is dealt with:
+      * a placed prop (not the camera target) is slid sideways out of the sight line;
+      * a set object (fridge, desk, wall ...) is hidden for this shot only, with the small objects
+        touching it (handles, plates ...), so nothing floats. Floors and the furniture a character
+        sits / lies on are never hidden.
+    """
+    sc = bpy.context.scene
+    frames = f1 - f0 + 1
+    sample = sorted(set(range(f0, f1 + 1, max(3, frames // 12))) | {f1})
+    names = [c["name"] for c in shot["cast"]]
+    bounds = set_bounds(st)
+    hide, moved = {}, set()
+    for fr in sample:
+        sc.frame_set(fr)
+        dg = bpy.context.evaluated_depsgraph_get()
+        cp = cam.evaluated_get(dg).matrix_world.translation.copy()
+        for n in names:
+            pts = body_samples(rigs[n], dg)
+            if "head" not in pts and "chest" not in pts:
+                continue
+            for p in placed:                                         # 1) props
+                if p["id"] == target_id:
+                    continue
+                for key in ("head", "chest"):
+                    if key not in pts:
+                        continue
+                    sh = SL.shift_out_of_line(p["c"], p["r"], p["z0"], p["z1"], tuple(cp), tuple(pts[key]))
+                    if sh:
+                        p["root"].location += Vector((sh[0], sh[1], 0.0))
+                        p["c"] = [p["c"][0] + sh[0], p["c"][1] + sh[1]]
+                        moved.add(p["id"])
+                        break
+            rays = [pts[k] for k in ("head", "chest") if k in pts]    # 2) set objects
+            if "head" in pts:
+                d = pts["head"] - cp
+                right = Vector((d.y, -d.x, 0.0))
+                if right.length > 1e-6:
+                    right.normalize()
+                    sides = [first_blocker_obj(cp, pts["head"] + right * s_) for s_ in (-0.9, 0.9)]
+                    if all(sides):
+                        hide.update({o.name: o for o in sides})
+            for pt in rays:
+                o = first_blocker_obj(cp, pt)
+                if o is not None:
+                    hide[o.name] = o
+            root = pts.get("root")
+            for nm, o in list(hide.items()):
+                lo, hi = _bounds_of(o)
+                low = o.name.lower()
+                holds_char = root is not None and lo.x - 0.8 <= root.x <= hi.x + 0.8 and \
+                    lo.y - 0.8 <= root.y <= hi.y + 0.8 and lo.z - 0.3 <= root.z <= hi.z + 0.3
+                if any(k in low for k in KEEP_NAMES) or holds_char or o.get("only_dressing") is not None:
+                    del hide[nm]
+    # a blocker takes the small objects touching it along (two hops), never through a big one
+    grow = dict(hide)
+    for _ in range(2):
+        for o, lo, hi, protected in bounds:
+            if o.name in grow or protected or max(hi.x - lo.x, hi.y - lo.y, hi.z - lo.z) >= BIG:
+                continue
+            for h in list(grow.values()):
+                hlo, hhi = _bounds_of(h)
+                if max(hhi.x - hlo.x, hhi.y - hlo.y, hhi.z - hlo.z) >= BIG:
+                    continue
+                if all(lo[i] - 0.5 <= hhi[i] and hi[i] + 0.5 >= hlo[i] for i in range(3)):
+                    grow[o.name] = o
+                    break
+    if len(grow) > 60:
+        print(f"  ! {shot['id']}: {len(grow)} set objects would be hidden - skipped, pick another camera")
+        grow = {}
+    for o in grow.values():
+        for attr in ("hide_render", "hide_viewport"):
+            if f0 > 1 and not (o.animation_data and o.animation_data.action):
+                setattr(o, attr, False)
+                o.keyframe_insert(attr, frame=f0 - 1)
+            setattr(o, attr, True)
+            o.keyframe_insert(attr, frame=f0)
+            setattr(o, attr, False)
+            o.keyframe_insert(attr, frame=f1 + 1)
+        interp_all(o, ["hide_"], 'CONSTANT')
+    if grow:
+        print(f"  {shot['id']}: hid {len(grow)} set object(s) in the way: {', '.join(sorted(grow)[:8])}")
+    if moved:
+        print(f"  {shot['id']}: slid placed prop(s) out of the sight line: {', '.join(sorted(moved))}")
+    sc.frame_set(f1)
 
 
 # ------------------------------------------------------------------ main
@@ -851,6 +1033,8 @@ def build(episode_dir, save=True):
             for rig in rigs.values():
                 hold_rig(rig, f0 - 1)
 
+        sc.frame_set(f0)       # camera / sight-line ray tests must see this shot's visibility, not the last shot's
+
         # positions + facing
         pos, yaw, start_world = {}, {}, {}
         for c in shot["cast"]:
@@ -893,6 +1077,7 @@ def build(episode_dir, save=True):
 
         # props standing in the set for this shot ("place"), optionally popping in / out
         PLACED.clear()
+        PLACED_INFO.clear()
         for k, pl in enumerate(shot.get("place", [])):
             root = build_prop(pl["prop"], bpy.data.collections["EP_Props"], f"{shot['id']}_place{k}_{pl['prop'].split(':')[0]}")
             base, _ = mark_world(st, pl["mark"], order)
@@ -901,6 +1086,15 @@ def build(episode_dir, save=True):
             h = place_in_world(root, target, pl.get("rot", 0.0), s)
             PLACED[pl.get("id", f"place{k}")] = (target, h * s)
             objs = prop_objects(root)
+            bpy.context.view_layer.update()
+            pp = [o.matrix_world @ Vector(c) for o in objs if o.type == 'MESH' for c in o.bound_box]
+            if pp:
+                PLACED_INFO.append({"id": pl.get("id", f"place{k}"), "root": root,
+                                    "c": [(min(q.x for q in pp) + max(q.x for q in pp)) / 2,
+                                          (min(q.y for q in pp) + max(q.y for q in pp)) / 2],
+                                    "r": max(max(q.x for q in pp) - min(q.x for q in pp),
+                                             max(q.y for q in pp) - min(q.y for q in pp)) / 2,
+                                    "z0": min(q.z for q in pp), "z1": max(q.z for q in pp)})
             for fr, hide in ((1, True), (f0, False), (f1 + 1, True)):
                 if fr == f0 or fr < f0 or fr > f1:
                     for o in objs:
@@ -961,6 +1155,13 @@ def build(episode_dir, save=True):
                 a = f0 + int(round(fx.get("at", 0) * fps))
                 key_tint(rig, fx.get("color"), fx.get("from", 0.0), a)
                 key_tint(rig, fx.get("color"), fx.get("amount", 0.8), a + max(1, int(round(fx.get("over", 0.4) * fps))))
+
+        # nothing may stand between the camera and the cast (props slid aside, set objects hidden for this shot)
+        try:
+            cam_obj = bpy.data.objects[f"CAM_{shot['id']}"]
+            clear_sightlines(shot, f0, f1, cam_obj, rigs, st, PLACED_INFO, shot.get("camera", {}).get("target"))
+        except Exception as e:                      # never let a visibility nicety break the build
+            print(f"  ! sight-line check skipped for {shot['id']}: {e}")
 
     # hard cuts: placement, dressing, visibility and faces never blend
     for rig in rigs.values():

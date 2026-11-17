@@ -1,0 +1,57 @@
+{
+  "episode": "example_socks_illegal",
+  "format": "in_this_town",
+  "title": "In This Town, Socks Are Illegal",
+  "logline": "Theo is caught wearing socks and the town trial ends with the dumbest reason for the law.",
+  "hook_title": "IN THIS TOWN, SOCKS ARE ILLEGAL",
+  "fps": 30,
+  "resolution": [1080, 1920],
+  "narrator": "Theo",
+  "music": "quirky",
+  "end_text": "THE END",
+  "shots": [
+    {"id": "s01", "set": "street", "dressing": "day", "speaker": "narrator",
+     "text": "In this town, socks are illegal.",
+     "camera": {"shot": "medium", "angle": "low", "move": "push_in", "target": "Theo"},
+     "cast": [{"name": "Theo", "mark": "sidewalk_b", "facing": "camera", "pose": "relaxed", "face": "smile", "action": "talk"}],
+     "emphasis": ["illegal"], "emotion": "deadpan", "transition": "cut"},
+    {"id": "s02", "set": "street", "speaker": "narrator",
+     "text": "Everyone walks around with bare feet. Even the Officer.",
+     "camera": {"shot": "wide", "move": "static", "target": "Theo"},
+     "cast": [
+       {"name": "Theo", "mark": "sidewalk_b", "facing": "right", "pose": "relaxed", "face": "grin", "action": "walk_to", "to": "sidewalk_c"},
+       {"name": "Officer", "mark": "sidewalk_a", "facing": "camera", "pose": "stop", "face": "neutral", "action": "idle"}],
+     "emphasis": ["Officer"], "transition": "cut"},
+    {"id": "s03", "set": "kitchen", "speaker": "narrator",
+     "text": "But this morning, I forgot. I put on my socks.",
+     "camera": {"shot": "medium_close", "move": "push_in", "target": "Theo"},
+     "cast": [{"name": "Theo", "mark": "table_front", "facing": "camera", "pose": "shocked", "face": "worried", "action": "surprise_hop"}],
+     "emphasis": ["socks"], "emotion": "scared", "hold": 0.3, "transition": "whip"},
+    {"id": "s04", "set": "street", "speaker": "narrator",
+     "text": "The Officer saw them from across the street.",
+     "camera": {"shot": "medium", "move": "track", "target": "Officer"},
+     "cast": [
+       {"name": "Officer", "mark": "sidewalk_a", "facing": "right", "pose": "relaxed", "face": "angry", "action": "run_to", "to": "sidewalk_c"},
+       {"name": "Theo", "mark": "sidewalk_c", "facing": "camera", "pose": "shocked", "face": "shocked", "action": "idle"}],
+     "fx": [{"type": "shake", "at": 0.6, "dur": 0.5}], "transition": "cut"},
+    {"id": "s05", "set": "street", "speaker": "Officer",
+     "text": "Sir. Those are SOCKS.",
+     "camera": {"shot": "close_up", "move": "crash_zoom", "target": "Officer"},
+     "cast": [
+       {"name": "Officer", "mark": "sidewalk_b", "facing": "camera", "pose": "point", "face": "angry", "action": "talk"}],
+     "emphasis": ["SOCKS"], "emotion": "deadpan", "sfx": [{"at": 0.2, "name": "drum_hit"}], "transition": "flash"},
+    {"id": "s06", "set": "street", "dressing": "sunset", "speaker": "narrator",
+     "text": "Turns out the king hates laundry. That was the whole law.",
+     "camera": {"shot": "medium", "angle": "eye", "move": "pull_out", "target": "Theo"},
+     "cast": [{"name": "Theo", "mark": "sidewalk_b", "facing": "camera", "pose": "shrug", "face": "smirk", "action": "talk"}],
+     "emphasis": ["laundry"], "emotion": "sarcastic", "sfx": [{"at": 1.6, "name": "ding"}]}
+  ],
+  "thumbnail": {"shot": "s05", "at": 0.8},
+  "publish": {
+    "tiktok_caption": "In this town, socks are illegal 🧦😳",
+    "youtube_title": "In This Town, Socks Are Illegal #shorts",
+    "youtube_description": "Theo forgot the one rule of the town.",
+    "hashtags": ["#roblox", "#inthistown"],
+    "tags": ["roblox story"]
+  }
+}

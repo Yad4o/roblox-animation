@@ -16,11 +16,12 @@ Outputs (in the episode folder):
     timing.json            real shot start/duration + every word's absolute time (captions + lip sync)
     narration_preview.mp3  all clips back-to-back, just for listening
 """
-import argparse, asyncio, json, sys
+import argparse, asyncio, json, re, shutil, subprocess, sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import eleven  # noqa: E402
+import vocab   # noqa: E402  (VOICE_EMOTIONS)
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -42,6 +43,54 @@ LEAD_IN = 0.08               # silence before speech starts inside a shot
 TAIL = 0.22                  # breathing room after the last word
 TAIL_BEFORE_FADE = 0.5       # extra hold before fade_black transitions
 MIN_SHOT = 0.9               # never cut faster than this
+
+
+def auto_emotion(text):
+    """A line the writer clearly shouts / trails off gets a matching delivery without any extra field."""
+    words = re.findall(r"[A-Za-z']+", text)
+    shout = [w for w in words if len(w) >= 3 and w.isupper()]
+    if "?!" in text or "!!" in text or (text.count("!") >= 1 and shout):
+        return "excited"
+    if "..." in text and len(words) <= 8:
+        return "dramatic"
+    return None
+
+
+def with_emotion(settings, emotion):
+    """Deltas from vocab.VOICE_EMOTIONS on top of a speaker's ElevenLabs settings (clamped to valid ranges)."""
+    e = vocab.VOICE_EMOTIONS.get(emotion)
+    if not e:
+        return settings
+    out = dict(settings)
+    out["stability"] = round(min(0.95, max(0.1, out.get("stability", 0.5) + e["stability"])), 3)
+    out["style"] = round(min(1.0, max(0.0, out.get("style", 0.3) + e["style"])), 3)
+    out["speed"] = round(min(1.2, max(0.7, out.get("speed", 1.0) + e["speed"])), 3)
+    return out
+
+
+# Voice polish (needs ffmpeg on PATH; skipped quietly without it): cleaner low end, clearer presence,
+# even loudness, so every line sits at the same comfortable level over the music. Timing is unchanged.
+POLISH_AF = ("highpass=f=75,equalizer=f=220:t=q:w=1.0:g=-1.5,equalizer=f=3500:t=q:w=1.2:g=2.5,"
+             "equalizer=f=9000:t=h:w=0.7:g=1.5,acompressor=threshold=-20dB:ratio=3:attack=5:release=90:makeup=4,"
+             "loudnorm=I=-15:TP=-1.5:LRA=8")
+
+
+def polish(mp3):
+    ff = shutil.which("ffmpeg")
+    if not ff:
+        return False
+    tmp = mp3.with_name(mp3.stem + ".polish.mp3")
+    try:
+        r = subprocess.run([ff, "-y", "-loglevel", "error", "-i", str(mp3), "-af", POLISH_AF, "-ar", "44100",
+                            "-b:a", "192k", str(tmp)], capture_output=True, timeout=120)
+        if r.returncode == 0 and tmp.exists() and tmp.stat().st_size > 1000:
+            tmp.replace(mp3)
+            return True
+    except Exception:
+        pass
+    if tmp.exists():
+        tmp.unlink()
+    return False
 
 
 async def synth_edge(text, voice, rate, pitch):
@@ -102,6 +151,10 @@ async def main(ep_dir, only=frozenset(), force=False, engine=None):
     texts = [(s.get("text") or "").strip() for s in shots]
     sem = asyncio.Semaphore(2 if eng == "elevenlabs" else 4)
     results = {}
+    bill = {"lines": 0, "chars": 0}
+    can_polish = shutil.which("ffmpeg") is not None
+    if not can_polish:
+        print("(voice polish skipped: ffmpeg not found on PATH. Install it - e.g. `winget install ffmpeg` - for cleaner, evenly loud voices)")
 
     async def do(i, shot):
         sid, text = shot["id"], texts[i]
@@ -113,6 +166,9 @@ async def main(ep_dir, only=frozenset(), force=False, engine=None):
         if eng == "elevenlabs":
             v = cast.get(spk) or cast["narrator"]
             settings = {k: v[k] for k in ("stability", "similarity_boost", "style", "speed", "use_speaker_boost") if k in v}
+            emo = shot.get("emotion") or auto_emotion(text)
+            if emo and emo != "none":
+                settings = with_emotion(settings, emo)
             # neighbouring lines of the same speaker give the model the flow of the story
             prev_t = next((texts[j] for j in range(i - 1, -1, -1) if texts[j] and shots[j].get("speaker", "narrator") == spk), None)
             next_t = next((texts[j] for j in range(i + 1, len(shots)) if texts[j] and shots[j].get("speaker", "narrator") == spk), None)
@@ -122,9 +178,14 @@ async def main(ep_dir, only=frozenset(), force=False, engine=None):
             key = f"{voice}|{rate}|{pitch}|{text}"
         if not force and sid not in only and mp3.exists() and meta.exists():
             cached = json.loads(meta.read_text(encoding="utf-8"))
-            if cached.get("key") == key:          # same text + voice -> reuse
+            if cached.get("key") == key:          # same text + voice -> reuse (no API call)
+                if can_polish and not cached.get("polished"):
+                    cached["polished"] = polish(mp3)
+                    meta.write_text(json.dumps(cached, indent=1), encoding="utf-8")
                 results[sid] = cached
                 return
+        bill["lines"] += 1
+        bill["chars"] += len(text)
         async with sem:
             for attempt in range(3):
                 try:
@@ -143,11 +204,15 @@ async def main(ep_dir, only=frozenset(), force=False, engine=None):
         mp3.write_bytes(audio)
         info = {"key": key, "engine": eng, "speaker": spk, "audio_len": round(len(audio) * 8 / BITRATE[eng], 3),
                 "words": [[w, round(a, 3), round(b, 3)] for w, a, b in words]}
+        info["polished"] = polish(mp3) if can_polish else False
         meta.write_text(json.dumps(info, indent=1), encoding="utf-8")
         results[sid] = info
         print(f"  {sid} {spk:9s} {info['audio_len']:5.2f}s  {text[:60]}")
 
     await asyncio.gather(*(do(i, s) for i, s in enumerate(shots)))
+    if bill["lines"]:
+        print(f"generated {bill['lines']} line(s), {bill['chars']} characters"
+              f"{' (ElevenLabs credits)' if eng == 'elevenlabs' else ''}; unchanged lines were reused from the cache")
 
     # ---- re-time
     t = 0.0

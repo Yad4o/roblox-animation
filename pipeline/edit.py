@@ -9,10 +9,11 @@ and render/raw_<quality>.mp4. Writes out/<episode>[_nomusic]_<quality>.mp4.
 import bpy, json, os, re, sys
 from pathlib import Path
 
-ROOT = Path(r"C:\Users\User\Desktop\blender roblox tiktoks")
+ROOT = Path(__file__).resolve().parent.parent          # the project folder, wherever it lives
 SFX = ROOT / "public" / "audio" / "sfx"
 MUSIC = ROOT / "public" / "audio" / "music"
-FONTS = [ROOT / "public" / "fonts" / "caption.ttf", Path(r"C:\Windows\Fonts\seguibl.ttf"), Path(r"C:\Windows\Fonts\ariblk.ttf")]
+FONTS = [ROOT / "public" / "fonts" / "caption.ttf", Path(r"C:\Windows\Fonts\seguibl.ttf"), Path(r"C:\Windows\Fonts\ariblk.ttf"),
+         Path("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf")]
 
 DEFAULT_FMT = {
     "music": "quirky", "music_volume": 0.12, "voice_volume": 1.0, "sfx_volume": 0.55,
@@ -74,7 +75,7 @@ def main(ep_dir, quality="preview", no_music=False):
     sc.sequencer_colorspace_settings.name = "sRGB"
     sc.render.fps = fps
     sc.render.resolution_x, sc.render.resolution_y = data.get("resolution", [1080, 1920])
-    sc.render.resolution_percentage = 50 if quality == "preview" else 100
+    sc.render.resolution_percentage = {"draft": 33, "preview": 45}.get(quality, 100)   # same size as render.py's raw
     sc.frame_start, sc.frame_end = 1, timing["total_frames"]
     se = sc.sequence_editor_create()
     S = se.strips
@@ -82,8 +83,19 @@ def main(ep_dir, quality="preview", no_music=False):
 
     # ---- picture
     raw = ep / "render" / f"raw_{quality}.mp4"
-    mv = S.new_movie("raw", str(raw), 1, 1, fit_method='FIT')
-    mv.frame_final_end = sc.frame_end + 1
+    frames_dir = ep / "render" / f"raw_{quality}"
+    jpgs = sorted(frames_dir.glob("f_*.jpg")) if frames_dir.is_dir() else []
+    if jpgs and not raw.exists() or (jpgs and frames_dir.stat().st_mtime > raw.stat().st_mtime):
+        # draft / preview: numbered frames from render.py (skipped frames already filled by repeats)
+        mv = S.new_image("raw", str(jpgs[0]), 1, 1, fit_method='FIT')
+        for jp in jpgs[1:]:
+            mv.elements.append(jp.name)
+        print(f"raw: {len(jpgs)} frames from {frames_dir}", flush=True)
+        if len(jpgs) < sc.frame_end:
+            print(f"! raw has {len(jpgs)} frames, the episode needs {sc.frame_end}: re-run the raw stage", flush=True)
+    else:
+        mv = S.new_movie("raw", str(raw), 1, 1, fit_method='FIT')
+    mv.frame_final_end = min(mv.frame_final_end, sc.frame_end + 1)
 
     # ---- voice
     vol_voice = fmt["voice_volume"]
@@ -289,6 +301,10 @@ def main(ep_dir, quality="preview", no_music=False):
     r.ffmpeg.format = 'MPEG4'
     r.ffmpeg.codec = 'H264'
     r.ffmpeg.constant_rate_factor = 'HIGH' if quality == "final" else 'MEDIUM'
+    try:
+        r.ffmpeg.ffmpeg_preset = 'GOOD' if quality == "final" else 'REALTIME'      # preview encodes faster
+    except Exception:
+        pass
     r.ffmpeg.audio_codec = 'AAC'
     r.ffmpeg.audio_bitrate = 192
     r.ffmpeg.audio_channels = 'STEREO'
