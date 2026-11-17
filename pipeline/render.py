@@ -29,6 +29,7 @@ QUALITY = {
     "draft":   dict(pct=30, samples=3,  rt=False, shadows=False, dof=False, step=3, shadow_steps=1),
     "preview": dict(pct=45, samples=6,  rt=False, shadows=True,  dof=False, step=2, shadow_steps=2),
     "final":   dict(pct=100, samples=48, rt=True,  shadows=True,  dof=True,  step=1, shadow_steps=6),
+    "hd":      dict(pct=75, samples=6,  rt=False, shadows=True,  dof=False, step=1, shadow_steps=3),   # "final lite"
     "sheet":   dict(pct=25, samples=4,  rt=False, shadows=True,  dof=False, step=1, shadow_steps=1),
     "thumb":   dict(pct=100, samples=64, rt=True,  shadows=True,  dof=True,  step=1, shadow_steps=6),
 }
@@ -113,9 +114,10 @@ def fill_skipped(frames_dir, first, last):
 if mode == "raw":
     qname = argv[1] if len(argv) > 1 else "preview"
     smooth = "smooth" in argv
-    q = dict(QUALITY[qname])
+    lite = qname == "final" and "lite" in argv      # 1080x1920 final made from 810x1440 frames, every frame, resumable
+    q = dict(QUALITY["hd" if lite else qname])
     apply(q)
-    if qname == "final":
+    if qname == "final" and not lite:
         # one mp4 at every frame, exactly as before
         r.filepath = os.path.join(out_dir, f"raw_{qname}.mp4")
         try:

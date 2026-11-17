@@ -173,6 +173,7 @@ def main():
     ap.add_argument("episode_dir", help="a story .json file (one file in) or an episodes/<ep> folder")
     ap.add_argument("--final", action="store_true", help="1080x1920 + no-music copy + thumbnail + publish package")
     ap.add_argument("--draft", action="store_true", help="fastest look at the story (small, 10 fps frames, no shadows)")
+    ap.add_argument("--lite", action="store_true", help="with --final: much faster final (rendered at 75%% size, no raytracing, resumable)")
     ap.add_argument("--smooth", action="store_true", help="preview / draft at the full 30 fps (slower)")
     ap.add_argument("--sheet", action="store_true", help="also render the contact sheet (one still per shot)")
     ap.add_argument("--only", default="")
@@ -222,7 +223,7 @@ def main():
             run([B, "-b", str(blend), "--python", str(PIPE / "render.py"), "--", "sheet"], logs / "sheet.log", "sheet")
             contact_sheet(ep, data)
         elif st == "raw":
-            run([B, "-b", str(blend), "--python", str(PIPE / "render.py"), "--", "raw", q] + (["smooth"] if a.smooth else []),
+            run([B, "-b", str(blend), "--python", str(PIPE / "render.py"), "--", "raw", q] + (["smooth"] if a.smooth else []) + (["lite"] if a.lite and a.final else []),
                 logs / f"raw_{q}.log", f"raw {q}")
         elif st == "edit":
             run([B, "-b", "--factory-startup", "--python", str(PIPE / "edit.py"), "--", str(ep), q], logs / f"edit_{q}.log", f"edit {q}")
