@@ -87,7 +87,7 @@ def install_progress(total, t0, first, step):
     def post(scene, *a):
         state["done"] += 1
         d = state["done"]
-        if d == 1 or d % 5 == 0 or d == total:
+        if d == 1 or d % 3 == 0 or d == total:
             el = time.time() - t0
             eta = el / d * (total - d)
             print(f"PROGRESS {d}/{total} frames  elapsed {el / 60:.1f} min  ETA {eta / 60:.1f} min", flush=True)

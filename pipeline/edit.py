@@ -315,6 +315,16 @@ def main(ep_dir, quality="preview", no_music=False):
     r.filepath = str(out / f"{data['episode']}{suffix}_{quality}.mp4")
     bpy.ops.wm.save_as_mainfile(filepath=str(ep / "render" / f"edit_{quality}{suffix}.blend"))
     print("RENDER edit ->", r.filepath, flush=True)
+    import time as _t
+    _t0, _total, _n = _t.time(), sc.frame_end - sc.frame_start + 1, [0]
+
+    def _post(scene, *a):
+        _n[0] += 1
+        if _n[0] == 1 or _n[0] % 10 == 0 or _n[0] == _total:
+            el = _t.time() - _t0
+            print(f"PROGRESS {_n[0]}/{_total} frames  elapsed {el / 60:.1f} min  ETA {el / _n[0] * (_total - _n[0]) / 60:.1f} min", flush=True)
+
+    bpy.app.handlers.render_post.append(_post)
     bpy.ops.render.render(animation=True)
     print("DONE", r.filepath, flush=True)
 

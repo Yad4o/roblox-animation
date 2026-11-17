@@ -85,6 +85,13 @@ def validate(ep_dir):
         if nw > 16:
             W(f"{P} {nw} words in one shot (~{nw / 2.8:.1f}s) - split it, cuts should land every 1.5-3 s")
         names = [c.get("name") for c in s.get("cast", [])]
+        _cast = s.get("cast", [])
+        for _i, _a in enumerate(_cast):
+            for _b in _cast[_i + 1:]:
+                if _a.get("mark") and _a.get("mark") == _b.get("mark") and \
+                        abs(_a.get("dx", 0) - _b.get("dx", 0)) < 1.5 and abs(_a.get("dy", 0) - _b.get("dy", 0)) < 1.5:
+                    W(f"{P} {_a.get('name')} and {_b.get('name')} stand on the same mark '{_a['mark']}' and will overlap - "
+                      f"use two different marks or give one a dx of 2+")
         if len(names) != len(set(names)):
             E(f"{P} a character appears twice")
         cam = s.get("camera", {})

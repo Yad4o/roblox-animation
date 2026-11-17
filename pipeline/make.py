@@ -20,7 +20,7 @@ Stages: validate, voice, build, sheet, raw, edit, thumb, publish
   publish -> publish/<ep>/             (final mp4s, thumbnail, tiktok.txt, youtube.txt)
 Blender logs go to render/logs/<stage>.log; the raw render prints its progress and ETA live.
 """
-import argparse, glob, json, os, shutil, subprocess, sys, time
+import argparse, glob, json, os, re, shutil, subprocess, sys, time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -52,7 +52,15 @@ def run(cmd, log=None, label=""):
             for line in proc.stdout:                       # tee: full log on disk, progress on screen
                 fh.write(line); fh.flush()
                 if line.startswith("PROGRESS"):
-                    print("\r   " + line.strip() + "      ", end="", flush=True); live = True
+                    m = re.match(r"PROGRESS (\d+)/(\d+) frames\s+elapsed ([\d.]+) min\s+ETA ([\d.]+) min", line)
+                    if m:
+                        d, tot = int(m.group(1)), int(m.group(2))
+                        fill = int(30 * d / max(1, tot))
+                        txt = (f"[{'#' * fill}{'-' * (30 - fill)}] {100 * d // max(1, tot):3d}%  frame {d}/{tot}"
+                               f"  elapsed {m.group(3)} min  ETA {m.group(4)} min")
+                    else:
+                        txt = line.strip()
+                    print("\r   " + txt + "   ", end="", flush=True); live = True
                 elif line.startswith(("RENDER", "filled")) or " hid " in line or " slid " in line or "  !" in line:
                     print(("\n" if live else "") + "   " + line.strip(), flush=True); live = False
             proc.wait()
