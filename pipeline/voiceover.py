@@ -16,7 +16,7 @@ Outputs (in the episode folder):
     timing.json            real shot start/duration + every word's absolute time (captions + lip sync)
     narration_preview.mp3  all clips back-to-back, just for listening
 """
-import argparse, asyncio, json, re, shutil, subprocess, sys
+import argparse, asyncio, json, os, re, shutil, subprocess, sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -70,27 +70,46 @@ def with_emotion(settings, emotion):
 
 # Voice polish (needs ffmpeg on PATH; skipped quietly without it): cleaner low end, clearer presence,
 # even loudness, so every line sits at the same comfortable level over the music. Timing is unchanged.
+GLOBAL_PITCH = float(os.environ.get("VOICE_PITCH", "0") or 0)    # semitones for every speaker (make.py --pitch N)
 POLISH_AF = ("highpass=f=75,equalizer=f=220:t=q:w=1.0:g=-1.5,equalizer=f=3500:t=q:w=1.2:g=2.5,"
              "equalizer=f=9000:t=h:w=0.7:g=1.5,acompressor=threshold=-20dB:ratio=3:attack=5:release=90:makeup=4,"
              "loudnorm=I=-15:TP=-1.5:LRA=8")
 
 
-def polish(mp3):
+def pitch_af(semitones):
+    """Pitch shift that keeps the duration (so lip-sync / captions / timing stay exact)."""
+    if not semitones:
+        return ""
+    f = 2 ** (semitones / 12.0)
+    return f"asetrate=44100*{f:.6f},aresample=44100,atempo={1 / f:.6f},"
+
+
+def process(src, dst, semitones=0.0, do_polish=True):
+    """src (untouched TTS audio) -> dst with pitch shift and/or polish. Returns True if ffmpeg did the work."""
     ff = shutil.which("ffmpeg")
-    if not ff:
+    if not ff or (not semitones and not do_polish):
+        if src != dst:
+            shutil.copyfile(src, dst)
         return False
-    tmp = mp3.with_name(mp3.stem + ".polish.mp3")
+    af = pitch_af(semitones) + (POLISH_AF if do_polish else "anull")
+    tmp = dst.with_name(dst.stem + ".tmp.mp3")
     try:
-        r = subprocess.run([ff, "-y", "-loglevel", "error", "-i", str(mp3), "-af", POLISH_AF, "-ar", "44100",
-                            "-b:a", "192k", str(tmp)], capture_output=True, timeout=120)
+        r = subprocess.run([ff, "-y", "-loglevel", "error", "-i", str(src), "-af", af, "-ar", "44100",
+                            "-b:a", "192k", str(tmp)], capture_output=True, timeout=180)
         if r.returncode == 0 and tmp.exists() and tmp.stat().st_size > 1000:
-            tmp.replace(mp3)
+            tmp.replace(dst)
             return True
     except Exception:
         pass
     if tmp.exists():
         tmp.unlink()
+    if src != dst:
+        shutil.copyfile(src, dst)
     return False
+
+
+def polish(mp3):                       # kept for older callers
+    return process(mp3, mp3, 0.0, True)
 
 
 async def synth_edge(text, voice, rate, pitch):
@@ -153,6 +172,8 @@ async def main(ep_dir, only=frozenset(), force=False, engine=None):
     results = {}
     bill = {"lines": 0, "chars": 0}
     can_polish = shutil.which("ffmpeg") is not None
+    if GLOBAL_PITCH and not can_polish:
+        print("! pitch needs ffmpeg (not found): pitch change skipped")
     if not can_polish:
         print("(voice polish skipped: ffmpeg not found on PATH. Install it - e.g. `winget install ffmpeg` - for cleaner, evenly loud voices)")
 
@@ -161,6 +182,7 @@ async def main(ep_dir, only=frozenset(), force=False, engine=None):
         if not text:
             return
         mp3 = out / f"{sid}.mp3"
+        src = out / f"{sid}.src.mp3"         # the untouched TTS audio: pitch / polish are re-applied from it for free
         meta = out / f"{sid}.json"
         spk = shot.get("speaker", "narrator")
         if eng == "elevenlabs":
@@ -173,17 +195,29 @@ async def main(ep_dir, only=frozenset(), force=False, engine=None):
             prev_t = next((texts[j] for j in range(i - 1, -1, -1) if texts[j] and shots[j].get("speaker", "narrator") == spk), None)
             next_t = next((texts[j] for j in range(i + 1, len(shots)) if texts[j] and shots[j].get("speaker", "narrator") == spk), None)
             key = f"eleven|{model}|{v['voice']}|{json.dumps(settings, sort_keys=True)}|{text}"
+            st = round(GLOBAL_PITCH + float(v.get("pitch", 0.0)), 2)      # semitones, applied after TTS (no credits)
         else:
+            st = 0.0
             voice, rate, pitch = voices.get(spk, voices["narrator"])
             key = f"{voice}|{rate}|{pitch}|{text}"
         if not force and sid not in only and mp3.exists() and meta.exists():
             cached = json.loads(meta.read_text(encoding="utf-8"))
             if cached.get("key") == key:          # same text + voice -> reuse (no API call)
-                if can_polish and not cached.get("polished"):
-                    cached["polished"] = polish(mp3)
-                    meta.write_text(json.dumps(cached, indent=1), encoding="utf-8")
-                results[sid] = cached
-                return
+                if (can_polish and not cached.get("polished")) or round(cached.get("pitch", 0.0), 2) != st:
+                    if not src.exists():
+                        if round(cached.get("pitch", 0.0), 2) != 0.0:
+                            pass                  # cannot undo an old shift without the source: regenerate below
+                        else:
+                            shutil.copyfile(mp3, src)
+                    if src.exists():
+                        cached["polished"] = process(src, mp3, st, can_polish)
+                        cached["pitch"] = st
+                        meta.write_text(json.dumps(cached, indent=1), encoding="utf-8")
+                        results[sid] = cached
+                        return
+                else:
+                    results[sid] = cached
+                    return
         bill["lines"] += 1
         bill["chars"] += len(text)
         async with sem:
@@ -201,10 +235,11 @@ async def main(ep_dir, only=frozenset(), force=False, engine=None):
                     if attempt == 2:
                         raise
                     await asyncio.sleep(1.5)
-        mp3.write_bytes(audio)
+        src.write_bytes(audio)
         info = {"key": key, "engine": eng, "speaker": spk, "audio_len": round(len(audio) * 8 / BITRATE[eng], 3),
                 "words": [[w, round(a, 3), round(b, 3)] for w, a, b in words]}
-        info["polished"] = polish(mp3) if can_polish else False
+        info["polished"] = process(src, mp3, st, can_polish)
+        info["pitch"] = st
         meta.write_text(json.dumps(info, indent=1), encoding="utf-8")
         results[sid] = info
         print(f"  {sid} {spk:9s} {info['audio_len']:5.2f}s  {text[:60]}")
@@ -259,7 +294,27 @@ if __name__ == "__main__":
     ap.add_argument("--force", action="store_true", help="regenerate every clip")
     ap.add_argument("--engine", choices=["elevenlabs", "edge"])
     ap.add_argument("--list-voices", action="store_true")
+    ap.add_argument("--pitch", type=float, help="semitones for every speaker, e.g. -2 deeper, +2 higher (free, no credits)")
+    ap.add_argument("--pitch-demo", default="", help='comma list of semitones: write sample clips of one line, e.g. "-3,-1.5,0,1.5,3"')
+    ap.add_argument("--shot", default="", help="shot id for --pitch-demo (default: first line)")
     a = ap.parse_args()
+    if a.pitch is not None:
+        GLOBAL_PITCH = a.pitch
+    if a.pitch_demo:
+        ep = Path(a.episode_dir)
+        tim = json.loads((ep / "timing.json").read_text(encoding="utf-8"))
+        sh = next((x for x in tim["shots"] if x["audio"] and (not a.shot or x["id"] == a.shot)), None)
+        if not sh:
+            sys.exit("no voiced shot found: run the voice stage first")
+        base = ep / "audio" / f"{sh['id']}.src.mp3"
+        base = base if base.exists() else ep / "audio" / f"{sh['id']}.mp3"
+        demo = ep / "audio" / "pitch_demo"
+        demo.mkdir(exist_ok=True)
+        for x in [float(v) for v in a.pitch_demo.split(",") if v.strip()]:
+            dst = demo / f"{sh['id']}_{x:+g}.mp3"
+            process(base, dst, x, True)
+            print(dst)
+        sys.exit(0)
     if a.list_voices:
         print("edge cast:")
         for k, v in VOICES.items():

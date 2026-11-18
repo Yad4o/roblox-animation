@@ -174,6 +174,7 @@ def main():
     ap.add_argument("--final", action="store_true", help="1080x1920 + no-music copy + thumbnail + publish package")
     ap.add_argument("--draft", action="store_true", help="fastest look at the story (small, 10 fps frames, no shadows)")
     ap.add_argument("--lite", action="store_true", help="with --final: much faster final (rendered at 75%% size, no raytracing, resumable)")
+    ap.add_argument("--pitch", type=float, default=None, help="voice pitch in semitones for every speaker (-2 deeper, +2 higher); free, no ElevenLabs credits")
     ap.add_argument("--smooth", action="store_true", help="preview / draft at the full 30 fps (slower)")
     ap.add_argument("--sheet", action="store_true", help="also render the contact sheet (one still per shot)")
     ap.add_argument("--only", default="")
@@ -189,6 +190,8 @@ def main():
         print(f"story file {src.name} -> {ep}", flush=True)
     else:
         ep = (src.parent if src.name == "shots.json" else src).resolve()
+    if a.pitch is not None:
+        os.environ["VOICE_PITCH"] = str(a.pitch)
     q = "final" if a.final else "draft" if a.draft else "preview"
     if a.only:
         stages = [s for s in a.only.split(",") if s]
